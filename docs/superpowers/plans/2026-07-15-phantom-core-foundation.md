@@ -1,5 +1,7 @@
 # PhantomCore Domain Foundation Implementation Plan
 
+> Superseded on 2026-07-15 by `2026-07-15-phantom-core-foundation-cli-contract-tests.md` because the installed Command Line Tools provide neither the `XCTest` nor the `Testing` Swift module. Do not execute this version in the current environment.
+
 > **For agentic workers:** REQUIRED SUB-SKILL: Use superpowers:subagent-driven-development (recommended) or superpowers:executing-plans to implement this plan task-by-task. Steps use checkbox (`- [ ]`) syntax for tracking.
 
 **Goal:** Build the first executable, testable Phantom code slice as a pure Swift package containing vault access, real/decoy routing, throttling, and two-seat relationship state machines.
