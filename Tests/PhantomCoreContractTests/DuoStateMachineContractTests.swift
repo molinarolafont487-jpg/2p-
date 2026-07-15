@@ -31,11 +31,18 @@ let duoStateMachineContractTests: [ContractTest] = [
     },
     ContractTest(name: "duo rejects third connection") {
         var machine = try connectedMachine(peerKey: "peer-a")
-        try machine.verifyPeer(observedPeerKey: "peer-a")
-        let error = capturedError {
+
+        let unverifiedError = capturedError {
             try machine.establishConnection(peerKey: "peer-b")
         }
-        try expectEqual(error as? DuoStateError, Optional(.seatLimitReached))
+        try expectEqual(unverifiedError as? DuoStateError, Optional(.seatLimitReached))
+        try expectEqual(machine.state, .pairedUnverified(peerKey: "peer-a"))
+
+        try machine.verifyPeer(observedPeerKey: "peer-a")
+        let verifiedError = capturedError {
+            try machine.establishConnection(peerKey: "peer-b")
+        }
+        try expectEqual(verifiedError as? DuoStateError, Optional(.seatLimitReached))
         try expectEqual(machine.state, .pairedVerified(peerKey: "peer-a"))
     },
     ContractTest(name: "duo key change clears verification") {
@@ -49,6 +56,18 @@ let duoStateMachineContractTests: [ContractTest] = [
         let error = capturedError { try machine.markReadyForPairing() }
         try expectEqual(error as? DuoStateError, Optional(.invalidTransition))
         try expectEqual(machine.state, .uninitialized)
+
+        var verifiedMachine = try connectedMachine(peerKey: "peer-a")
+        try verifiedMachine.verifyPeer(observedPeerKey: "peer-a")
+        try verifiedMachine.revoke()
+        try expectEqual(verifiedMachine.state, .revoked)
+
+        let secondRevokeError = capturedError { try verifiedMachine.revoke() }
+        try expectEqual(
+            secondRevokeError as? DuoStateError,
+            Optional(.invalidTransition)
+        )
+        try expectEqual(verifiedMachine.state, .revoked)
     }
 ]
 

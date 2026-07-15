@@ -8,10 +8,15 @@ enum ContractTestRunner {
             + pinRulesAndThrottleContractTests
             + vaultRepositoryContractTests
             + duoStateMachineContractTests
+            + contractHarnessContractTests
         let filter = CommandLine.arguments.dropFirst().first
-        let tests = filter.map { needle in
-            allTests.filter { $0.name.localizedCaseInsensitiveContains(needle) }
-        } ?? allTests
+        let tests: [ContractTest]
+        do {
+            tests = try selectContractTests(allTests, matching: filter)
+        } catch {
+            print("Contract test selection failed: \(error)")
+            exit(EXIT_FAILURE)
+        }
 
         var failures = 0
         for test in tests {

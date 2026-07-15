@@ -23,6 +23,7 @@ let vaultAccessContractTests: [ContractTest] = [
             try controller.completeAuthentication(with: .biometric, at: now),
             .unlocked(.real)
         )
+        try expectEqual(controller.state, .unlocked(.real))
     },
     ContractTest(name: "decoy PIN unlocks decoy vault") {
         var controller = VaultAccessController()
@@ -32,6 +33,7 @@ let vaultAccessContractTests: [ContractTest] = [
             try controller.completeAuthentication(with: .decoyPIN, at: now),
             .unlocked(.decoy)
         )
+        try expectEqual(controller.state, .unlocked(.decoy))
     },
     ContractTest(name: "denial is neutral and covers vault") {
         var controller = VaultAccessController()
@@ -44,12 +46,24 @@ let vaultAccessContractTests: [ContractTest] = [
         try expectEqual(controller.state, .covered)
     },
     ContractTest(name: "privacy boundary covers all access") {
-        var controller = VaultAccessController()
         let now = Date(timeIntervalSince1970: 1_000)
-        _ = try controller.beginAuthentication(at: now)
-        _ = try controller.completeAuthentication(with: .realPIN, at: now)
-        controller.coverForPrivacyBoundary()
-        try expectEqual(controller.state, .covered)
+
+        var authenticatingController = VaultAccessController()
+        _ = try authenticatingController.beginAuthentication(at: now)
+        authenticatingController.coverForPrivacyBoundary()
+        try expectEqual(authenticatingController.state, .covered)
+
+        var realController = VaultAccessController()
+        _ = try realController.beginAuthentication(at: now)
+        _ = try realController.completeAuthentication(with: .realPIN, at: now)
+        realController.coverForPrivacyBoundary()
+        try expectEqual(realController.state, .covered)
+
+        var decoyController = VaultAccessController()
+        _ = try decoyController.beginAuthentication(at: now)
+        _ = try decoyController.completeAuthentication(with: .decoyPIN, at: now)
+        decoyController.coverForPrivacyBoundary()
+        try expectEqual(decoyController.state, .covered)
     },
     ContractTest(name: "completion without start is rejected") {
         var controller = VaultAccessController()

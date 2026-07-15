@@ -9,6 +9,10 @@ let pinRulesAndThrottleContractTests: [ContractTest] = [
             Optional(PinRuleViolation.wrongLength)
         )
         try expectEqual(
+            capturedError { try PinRules.validate("1234567") } as? PinRuleViolation,
+            Optional(PinRuleViolation.wrongLength)
+        )
+        try expectEqual(
             capturedError { try PinRules.validate("12a456") } as? PinRuleViolation,
             Optional(PinRuleViolation.nonASCIIDigit)
         )
@@ -60,15 +64,42 @@ let pinRulesAndThrottleContractTests: [ContractTest] = [
         }
     },
     ContractTest(name: "success resets failure budget") {
-        var controller = VaultAccessController()
-        let now = Date(timeIntervalSince1970: 20_000)
-        for _ in 1...4 {
-            _ = try controller.beginAuthentication(at: now)
-            _ = try controller.completeAuthentication(with: .denied, at: now)
+        let successfulVerdicts: [(AuthenticationVerdict, AuthenticationOutcome)] = [
+            (.realPIN, .unlocked(.real)),
+            (.decoyPIN, .unlocked(.decoy)),
+            (.biometric, .unlocked(.real))
+        ]
+
+        for (verdict, expectedOutcome) in successfulVerdicts {
+            var controller = VaultAccessController()
+            let failuresAt = Date(timeIntervalSince1970: 20_000)
+            for attempt in 1...5 {
+                try expectEqual(
+                    try controller.beginAuthentication(at: failuresAt),
+                    .started
+                )
+                try expectEqual(
+                    try controller.completeAuthentication(with: .denied, at: failuresAt),
+                    .denied(retryAfter: attempt == 5 ? 5 : nil)
+                )
+            }
+
+            let deadline = failuresAt.addingTimeInterval(5)
+            try expectEqual(
+                try controller.beginAuthentication(at: deadline),
+                .started
+            )
+            try expectEqual(
+                try controller.completeAuthentication(with: verdict, at: deadline),
+                expectedOutcome
+            )
+            try expectEqual(controller.consecutiveFailures, 0)
+
+            controller.coverForPrivacyBoundary()
+            try expectEqual(
+                try controller.beginAuthentication(at: deadline),
+                .started
+            )
         }
-        _ = try controller.beginAuthentication(at: now)
-        _ = try controller.completeAuthentication(with: .realPIN, at: now)
-        controller.coverForPrivacyBoundary()
-        try expectEqual(controller.consecutiveFailures, 0)
     }
 ]
