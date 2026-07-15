@@ -4,7 +4,9 @@ import Foundation
 @main
 enum ContractTestRunner {
     static func main() async {
-        let allTests = vaultAccessContractTests + pinRulesAndThrottleContractTests
+        let allTests = vaultAccessContractTests
+            + pinRulesAndThrottleContractTests
+            + vaultRepositoryContractTests
         let filter = CommandLine.arguments.dropFirst().first
         let tests = filter.map { needle in
             allTests.filter { $0.name.localizedCaseInsensitiveContains(needle) }
