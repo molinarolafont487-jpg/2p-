@@ -7,6 +7,7 @@ enum ContractTestRunner {
         let allTests = vaultAccessContractTests
             + pinRulesAndThrottleContractTests
             + vaultRepositoryContractTests
+            + duoStateMachineContractTests
         let filter = CommandLine.arguments.dropFirst().first
         let tests = filter.map { needle in
             allTests.filter { $0.name.localizedCaseInsensitiveContains(needle) }
