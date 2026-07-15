@@ -70,6 +70,7 @@ Alpha 不声称可以防护：
 
 首个 Alpha 使用免费 Apple Account 的 Personal Team 签名：
 
+- 最低部署版本为 iOS 17.0；
 - 最多 3 台 iPhone；
 - App ID、设备登记和描述文件 7 天后失效；
 - 每 7 天必须使用同一 Apple Account、Bundle ID 和 Xcode 重新签名覆盖安装；
@@ -84,7 +85,7 @@ Alpha 不声称可以防护：
 
 ### 6.1 基线
 
-以 SimpleX 当前稳定分支为上游基线，优先复用：
+以 SimpleX 稳定发布版为上游基线。引入前必须在依赖锁定文件中记录确切 tag、commit SHA 和许可证版本，不允许构建浮动跟随上游分支。优先复用：
 
 - Haskell `simplex-chat` / `simplexmq` 通信核心；
 - iOS SwiftUI 工程；
@@ -113,7 +114,6 @@ uninitialized
   -> localVaultCreated
   -> unpaired
   -> invitationCreated / invitationClaimed
-  -> pendingVerification
   -> pairedUnverified
   -> pairedVerified
   -> revoked
@@ -126,6 +126,7 @@ uninitialized
 - 旧邀请和旧队列不得在解绑后复用；
 - 第三成员和群组操作在产品域中被拒绝；
 - “两席”不声称能证明现实中一个自然人只有一个账号。
+- SimpleX 连接已建立但安全码尚未由双方确认时为 `pairedUnverified`；只有双方确认后才能进入 `pairedVerified`。
 
 ### 7.2 保险箱状态
 
@@ -145,6 +146,15 @@ realUnlocked / decoyUnlocked -> backgrounded -> covered
 
 诱饵库不执行网络销毁，不删除真实库，不显示错误。
 
+### 7.3 Alpha 解锁规则
+
+- 真实 PIN 和诱饵 PIN 均为 6 位数字，两者必须不同；
+- 在计算器输入区完整输入 6 位 PIN 并按 `=` 后才发起解锁判定；
+- Face ID 成功只能进入真实库，诱饵库只能用诱饵 PIN 进入；
+- 任一 PIN 解锁失败均返回相同的中性结果，不暴露真实库或诱饵库是否存在；
+- 连续失败从第 5 次开始执行 `5 秒 / 10 秒 / 30 秒 / 60 秒`的本地递增延时，后续失败上限保持 60 秒；
+- App 进入 `inactive` 或 `background` 时立即回到 `covered`；前台无操作 2 分钟后亦自动锁定。
+
 ## 8. 密钥与本地存储
 
 - 生成高熵 Vault Master Key，不从短 PIN 直接导出数据加密密钥；
@@ -161,7 +171,7 @@ realUnlocked / decoyUnlocked -> backgrounded -> covered
 
 1. 邀请方在本地核心创建一次性 SimpleX 连接邀请；
 2. UI 展示二维码与倒计时；
-3. 接收方扫码后进入 `pendingVerification`；
+3. 接收方扫码并建立连接后进入 `pairedUnverified`；
 4. 双方在当面或另一个已认证信道中比对安全码；
 5. 双方确认后进入 `pairedVerified`；
 6. 此后隐藏创建联系人、群组、社区和公开身份的入口。
@@ -193,15 +203,17 @@ realUnlocked / decoyUnlocked -> backgrounded -> covered
 - 接收方首次在解锁状态实际显示消息时开始计时；
 - 接收方通过加密事件通知发送方开始本地计时；
 - 到期时删除正文、附件密钥、本地附件、缩略图、索引和通知缓存；
-- 保留不含正文的最小加密 tombstone，防止乱序或重试使消息再次出现。
+- 前台运行时使用单调时钟计时，同时持久化绝对到期时间；App 不运行时过期的内容在下次解锁前删除，不允许先闪现再删除；
+- 计时开始回执使用消息 ID 幂等重试；
+- 保留不含正文的最小加密 tombstone，防止乱序或重试使消息再次出现；tombstone 保留至当前双席关系被解绑或重建。
 
 ### 10.2 请求双方删除
 
 - 本机立即删除正文和附件密钥；
 - 向对端发送签名删除控制事件；
 - 对端官方客户端执行后返回确认；
-- UI 区分“请求已发送 / 对端待确认 / 双方已删除 / 未送达”；
-- 尝试删除 SMP/XFTP 中尚未交付的密文；
+- UI 区分“请求已发送 / 对端待确认 / 对端官方客户端已确认执行 / 未送达”；
+- 仅在锁定的 SimpleX/SMP/XFTP 版本提供可验证删除 API 时，才尝试删除尚未交付的密文；否则不在 Alpha UI 中声称已删除服务器副本；
 - 不声称能召回截图、导出、外部复制或修改版客户端保留的内容；
 - 不允许一方远程锁毁另一方的整个保险箱。
 
@@ -213,7 +225,7 @@ realUnlocked / decoyUnlocked -> backgrounded -> covered
 - 文件校验失败：不进入保险箱，删除临时块并提示重试；
 - 生物识别不可用：使用已设定的真实 PIN，不自动展示保险箱；
 - 连续错误 PIN：本地递增延时，不触发真实库删除；
-- 签名过期：显示受控的重签名说明，不卸载原 App；
+- 签名到期前：在 App 内预警并引导用同一 Apple Account 和 Bundle ID 覆盖安装；到期后 iOS 可能拒绝启动，只能依靠外部安装说明，不声称 App 内仍能提示；
 - 绑定信息或密钥变化：清除验证徽标，阻止继续发送敏感内容直到重新验证。
 
 ## 12. 验证与测试
@@ -235,7 +247,7 @@ realUnlocked / decoyUnlocked -> backgrounded -> covered
 - 锁屏、后台、强制结束、网络切换与飞行模式；
 - Face ID 成功、失败、取消和系统密码回退；
 - 真实 PIN、诱饵 PIN 和普通计算器输入；
-- 截图、录屏检测和任务切换器遮挡；
+- 截图后检测、录屏期间遮挡和任务切换器遮挡；不声称 iOS 能在截图之前阻止截图；
 - 重新签名覆盖安装后数据保留；
 - 本机加密数据库、附件目录和 Keychain 存储检查；
 - 服务器存储、代理抓包和客户端生产日志检查。
@@ -257,7 +269,7 @@ realUnlocked / decoyUnlocked -> backgrounded -> covered
 - 生产运维库存、真实域名与事故响应细节；
 - 不链接 SimpleX 代码的独立订阅、支付、CRM 和管理后台；
 - 测试用户信息和未修复漏洞细节；
-- Phantom 商标及与 AGPL 程序明确分离的原创商业视觉资产。
+- Phantom 商标权及与 AGPL 程序明确分离的原创商业视觉资产。Alpha 公开仓库使用可公开再分发的占位资产，保证不依赖私有视觉文件也能完整构建；
 
 每个交付构建在 App 的“关于 → 源代码”中链接到对应 release tag。
 
